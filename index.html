@@ -2,7 +2,7 @@
 <html lang="fa" dir="rtl">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#173b35"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="حسابدار شراکت"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icon-192.png"><title>حسابدار شراکت · نسخه ۰.۳</title>
+<meta name="theme-color" content="#173b35"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="حسابدار شراکت"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icon-192.png"><title>حسابدار شراکت · نسخه ۰.۳.۴</title>
 <style>
 :root{--g:#173b35;--g2:#2d6658;--bg:#f3f6f4;--ink:#172522;--mu:#73817c;--ln:#e1e9e4;--soft:#eaf2ed;--amb:#8a641b}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"Segoe UI",Tahoma,sans-serif;padding-bottom:84px}
@@ -89,7 +89,7 @@ textarea{width:100%;border:1px solid #dce5df;border-radius:10px;padding:11px;fon
 a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #2d665840}
 </style></head>
 <body>
-<header><h1 id="ttl">هولدینگ شادمان</h1><p id="sub"></p></header>
+<header><h1 id="ttl">هولدینگ شادمان</h1><p id="sub"></p><div id="app-version" aria-label="مشخصات نسخه" style="display:inline-flex;flex-wrap:wrap;gap:6px;margin-top:9px;font-size:10px;color:#d3e1dc"><span style="border:1px solid #ffffff45;border-radius:20px;padding:3px 8px">نوع: نرم‌افزار حسابداری شراکت</span><span style="border:1px solid #ffffff45;border-radius:20px;padding:3px 8px">نام: حسابدار شراکت</span><span style="border:1px solid #ffffff45;border-radius:20px;padding:3px 8px">نسخه: ۰.۳.۴</span></div></header>
 <main id="app"></main>
 <nav id="nav"></nav>
 <script>
@@ -203,7 +203,7 @@ let db=(()=>{try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){retur
  * Every persisted legacy financial event is projected into one validated double-entry journal.
  * This is a compatibility bridge; the old UI calculations remain pending full replacement.
  */
-function syncCentralLedger(){
+function buildCentralLedgerProjection(){
   db.accountingMigrationIssues=[];
   const C=window.PartnershipAccountingCore;
   const state=C.createState();
@@ -221,7 +221,7 @@ function syncCentralLedger(){
   const posted=new Set();
   const post=(id,date,description,sourceType,sourceId,projectIdValue,lines,metadata={})=>{
     if(posted.has(id))return; posted.add(id);
-    C.post(state,{id,date,description,sourceType,sourceId,projectId:projectIdValue,lines,metadata,createdAt:date+'T00:00:00.000Z',idempotencyKey:'legacy:'+id});
+    C.post(state,{id,date,description,sourceType,sourceId,projectId:projectIdValue,lines,metadata:{...metadata,legacyKey:id},createdAt:date+'T00:00:00.000Z',idempotencyKey:'legacy:'+id});
   };
   const cashId='cash';
   const fundTx=(db.fundTx||[]).filter(x=>x&&x.type!=='xfer');
@@ -290,6 +290,65 @@ function syncCentralLedger(){
   }
   const check=C.validate(state);
   db.accounting={schemaVersion:1,engineVersion:C.VERSION,generatedAt:new Date().toISOString(),state,validation:{valid:check.valid,errors:check.errors,trialBalance:{totalDebit:check.trialBalance.totalDebit,totalCredit:check.trialBalance.totalCredit,difference:check.trialBalance.difference,balanced:check.trialBalance.balanced}},migrationIssues:db.accountingMigrationIssues||[]};
+  return db.accounting;
+}
+/* Append-only reconciliation layer v1.1.
+ * The legacy UI still supplies source events during this migration phase.
+ * Posted journal history is preserved: changed/removed source events are reversed,
+ * never silently deleted or rebuilt over an existing ledger.
+ */
+function syncCentralLedger(){
+  const prior=db.accounting&&db.accounting.state?db.accounting.state:null;
+  const projected=buildCentralLedgerProjection();
+  const desired=projected.state;
+  if(!prior){
+    // First migration: preserve the validated opening projection as the initial ledger.
+    db.accounting=projected;
+    db.accounting.migrationMode='append-only-v1.1';
+    return db.accounting;
+  }
+  const C=window.PartnershipAccountingCore;
+  const state=C.createState(prior);
+  // Add newly required accounts without replacing existing account or journal history.
+  for(const a of desired.accounts){
+    const old=state.accounts.find(x=>x.id===a.id);
+    if(!old) C.addAccount(state,a);
+    else if(old.active===false) old.active=true;
+  }
+  const desiredByKey=new Map();
+  for(const j of desired.journals){
+    const k=j.metadata&&j.metadata.legacyKey||j.id;
+    desiredByKey.set(k,j);
+  }
+  const activeByKey=new Map();
+  for(const j of state.journals){
+    const k=(j.metadata&&j.metadata.legacyKey)||j.id;
+    if(k && j.status==='posted' && !j.reversalOf && !state.journals.some(r=>r.reversalOf===j.id)){
+      const prev=activeByKey.get(k);
+      if(!prev || String(j.createdAt)>String(prev.createdAt)) activeByKey.set(k,j);
+    }
+  }
+  const signature=j=>JSON.stringify({date:j.date,description:j.description,sourceType:j.sourceType,sourceId:j.sourceId,projectId:j.projectId,partnerId:j.partnerId,lines:j.lines});
+  const todayKey=(()=>{try{return key(...today())}catch(_){return '1405/09/20'}})();
+  // Reverse events removed from or materially changed in the legacy source records.
+  for(const [k,old] of activeByKey){
+    const wanted=desiredByKey.get(k);
+    if(!wanted || signature(old)!==signature(wanted)){
+      C.reverse(state,old.id,todayKey,!wanted?'حذف/ابطال رویداد منبع':'اصلاح رویداد منبع');
+    }
+  }
+  // Post new events; unchanged events remain untouched and keep their original IDs.
+  for(const [k,wanted] of desiredByKey){
+    const active=activeByKey.get(k);
+    if(active && signature(active)===signature(wanted)) continue;
+    const version=state.journals.filter(j=>j.metadata&&j.metadata.legacyKey===k).length+1;
+    const id=version===1 && !state.journals.some(j=>j.id===wanted.id)?wanted.id:`${wanted.id}:v${version}`;
+    C.post(state,{...wanted,id,metadata:{...(wanted.metadata||{}),legacyKey:k,projectionVersion:version},idempotencyKey:`ledger:${k}:${version}:${signature(wanted)}`});
+  }
+  const check=C.validate(state);
+  db.accounting={schemaVersion:1,engineVersion:C.VERSION,migrationMode:'append-only-v1.1',generatedAt:new Date().toISOString(),state,
+    validation:{valid:check.valid,errors:check.errors,trialBalance:{totalDebit:check.trialBalance.totalDebit,totalCredit:check.trialBalance.totalCredit,difference:check.trialBalance.difference,balanced:check.trialBalance.balanced}},
+    migrationIssues:projected.migrationIssues||[],historyPreserved:true};
   return db.accounting;
 }
 function centralAccountingReport(){return db.accounting||syncCentralLedger();}
