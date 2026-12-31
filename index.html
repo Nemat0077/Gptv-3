@@ -2,7 +2,7 @@
 <html lang="fa" dir="rtl">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#173b35"><title>هولدینگ شادمان</title>
+<meta name="theme-color" content="#173b35"><title>هولدینگ شادمان · نسخه ۲٫۰</title>
 <style>
 :root{--g:#173b35;--g2:#2d6658;--bg:#f3f6f4;--ink:#172522;--mu:#73817c;--ln:#e1e9e4;--soft:#eaf2ed;--amb:#8a641b}
 *{box-sizing:border-box}html{-webkit-text-size-adjust:100%;text-size-adjust:100%}input,select,textarea{font-size:16px!important}button,a,.chip,.seg button,nav a{touch-action:manipulation}body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"Segoe UI",Tahoma,sans-serif;padding-bottom:84px}
@@ -102,7 +102,7 @@ const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const faS=t=>String(t).replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[d]);const fa=n=>Number(n).toLocaleString('fa-IR');
 const NAV=[['home','خانه','⌂'],['deals','پروژه‌ها','▤'],['partners','سهامداران','☻'],['fund','صندوق','◎'],['ledger','دفتر معین','▦']];
-const TITLES={home:['هولدینگ شادمان','همه‌چیز از همین صفحه شروع می‌شود'],deals:['پروژه‌ها','ثبت و پیگیری خرید، فروش و کمیسیون'],newdeal:['پروژه جدید','مشخصات، پرداخت و سهم سهامداران'],report:['گزارش پروژه','سهم، پرداخت و تسویه هر سهامدار'],sh:['حساب سهامدار','موجودی، بدهی و تعهدات'],sell:['بستن پروژه','ثبت فروش و محاسبه سود'],partners:['سهامداران','افزودن و مدیریت سهامداران'],fund:['صندوق مشارکت','موجودی مشترک سهامداران'],ledger:['دفتر معین','یک صفحه برای هر سهامدار و یک صفحه برای صندوق'],checks:['چک‌ها','سررسیدها و وضعیت چک‌ها'],reports:['گزارش‌ها','سود و سهم هر سهامدار'],structure:['ساختار برنامه','نقشه کلی بخش‌ها و ارتباط آن‌ها']};
+const TITLES={home:['هولدینگ شادمان · نسخه ۲٫۰','همه‌چیز از همین صفحه شروع می‌شود'],deals:['پروژه‌ها','ثبت و پیگیری خرید، فروش و کمیسیون'],newdeal:['پروژه جدید','مشخصات، پرداخت و سهم سهامداران'],report:['گزارش پروژه','سهم، پرداخت و تسویه هر سهامدار'],sh:['حساب سهامدار','موجودی، بدهی و تعهدات'],sell:['بستن پروژه','ثبت فروش و محاسبه سود'],partners:['سهامداران','افزودن و مدیریت سهامداران'],fund:['صندوق مشارکت','موجودی مشترک سهامداران'],ledger:['دفتر معین','یک صفحه برای هر سهامدار و یک صفحه برای صندوق'],checks:['چک‌ها','سررسیدها و وضعیت چک‌ها'],reports:['گزارش‌ها','سود و سهم هر سهامدار'],structure:['ساختار برنامه','نقشه کلی بخش‌ها و ارتباط آن‌ها']};
 function stub(desc,items){return `<div class="card"><span class="tag w">در مرحله بعد ساخته می‌شود</span><p class="mu" style="margin-top:10px">${desc}</p></div><div class="card"><div class="st">این صفحه شامل می‌شود</div>${items.map(i=>`<div class="row"><span>${i}</span></div>`).join('')}</div>`}
 const P={
 home(){const di=debtInfo(),debt=di.total,rd=db.partners.reduce((a,p)=>a+(p.ready||0),0),liq=db.fund+rd,net=liq-debt,tot=liq+debt,pl=tot?Math.round(liq/tot*100):0,pr=db.partners.filter(p=>p.ready>0);
@@ -638,5 +638,10 @@ const LGX=(()=>{
   };
 })();
 
+
+/* ===== نسخه برنامه و درباره برنامه ===== */
+const APP_VERSION='۲٫۰',APP_DATE='۱۴۰۵/۱۰/۱۱';
+const aboutCard=()=>`<div class="card"><div class="st">درباره برنامه</div><div class="row"><span>نام برنامه</span><span>هولدینگ شادمان</span></div><div class="row"><span>نسخه</span><span>${APP_VERSION}</span></div><div class="row"><span>تاریخ انتشار</span><span>${APP_DATE}</span></div><div class="row" style="border:0"><span>ساختار حسابداری</span><span>دفتر کل دوطرفه</span></div><div class="mu" style="margin-top:6px">اطلاعات فقط روی همین مرورگر ذخیره می‌شود. هنگام تغییر نسخه، اول پشتیبان بگیر.</div></div>`;
+{const h=P.home,st=P.structure;P.home=function(a){return h(a)+aboutCard()};P.structure=function(a){return st(a)+aboutCard()}}
 addEventListener('hashchange',()=>go(true));go(true);
 </script></body></html>
